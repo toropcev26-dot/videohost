@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Админ-панель — Видео</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css" />
+<link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="admin-sidebar">
+    <a href="/index.html" class="logo"><span id="logo-icon"></span> Aperture</a>
+    <nav id="admin-nav"></nav>
+    <a href="/index.html" class="admin-nav-item" style="margin-top:4px;">← На сайт</a>
+    <div class="admin-sidebar-footer">Вы вошли как<br/><span id="admin-username">...</span></div>
+  </aside>
+
+  <main class="admin-main">
+    <h1>Видео</h1>
+    <p class="page-sub">Управляйте всеми видео на платформе: скрывайте или удаляйте</p>
+
+    <div class="search-bar">
+      <input type="text" id="filter-input" placeholder="Фильтр по названию или автору..." />
+    </div>
+
+    <table class="admin-table">
+      <thead><tr><th>Видео</th><th>Автор</th><th>Просмотры</th><th>Статус</th><th>Загружено</th><th>Действия</th></tr></thead>
+      <tbody id="videos-body"><tr class="empty-row"><td colspan="6">Загрузка...</td></tr></tbody>
+    </table>
+  </main>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/admin/admin-common.js"></script>
+<script>
+let allVideos = [];
+
+async function init() {
+  document.getElementById('logo-icon').innerHTML = apertureSVG(24);
+  document.getElementById('admin-nav').innerHTML = adminNav('videos');
+  const user = await adminGuard();
+  if (!user) return;
+  await loadVideos();
+
+  document.getElementById('filter-input').addEventListener('input', (e) => {
+    renderRows(filterVideos(e.target.value));
+  });
+}
+
+function filterVideos(query) {
+  if (!query) return allVideos;
+  const q = query.toLowerCase();
+  return allVideos.filter(v => v.title.toLowerCase().includes(q) || v.username.toLowerCase().includes(q));
+}
+
+async function loadVideos() {
+  try {
+    const { videos } = await api('/api/admin/videos');
+    allVideos = videos;
+    renderRows(allVideos);
+  } catch (err) {
+    document.getElementById('videos-body').innerHTML = `<tr class="empty-row"><td colspan="6">${escapeHTML(err.message)}</td></tr>`;
+  }
+}
+
+function renderRows(videos) {
+  const body = document.getElementById('videos-body');
+  if (videos.length === 0) {
+    body.innerHTML = `<tr class="empty-row"><td colspan="6">Ничего не найдено.</td></tr>`;
+    return;
+  }
+  body.innerHTML = videos.map(v => `
+    <tr data-id="${v.id}">
+      <td>
+        <div class="table-title-cell">
+          ${v.thumbnail ? `<img class="table-thumb" src="/uploads/thumbnails/${v.thumbnail}" />` : `<div class="table-thumb"></div>`}
+          <a class="table-title-text" href="/watch.html?id=${v.id}" target="_blank" style="color:var(--text);">${escapeHTML(v.title)}</a>
+        </div>
+      </td>
+      <td>${escapeHTML(v.username)}</td>
+      <td class="mono">${formatViews(v.views)}</td>
+      <td><span class="badge ${v.status === 'published' ? 'badge-success' : 'badge-hidden'}">${v.status === 'published' ? 'Опубликовано' : 'Скрыто'}</span></td>
+      <td class="mono">${new Date(v.created_at.replace(' ', 'T') + 'Z').toLocaleDateString('ru-RU')}</td>
+      <td class="row-actions">
+        <button class="icon-btn toggle-btn" data-id="${v.id}" data-status="${v.status}">${v.status === 'published' ? 'Скрыть' : 'Показать'}</button>
+        <button class="icon-btn danger delete-btn" data-id="${v.id}">Удалить</button>
+      </td>
+    </tr>
+  `).join('');
+
+  body.querySelectorAll('.toggle-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const newStatus = btn.dataset.status === 'published' ? 'hidden' : 'published';
+      try {
+        await api(`/api/admin/videos/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: newStatus }) });
+        await loadVideos();
+      } catch (err) { alert(err.message); }
+    });
+  });
+
+  body.querySelectorAll('.delete-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Удалить это видео без возможности восстановления?')) return;
+      try {
+        await api(`/api/admin/videos/${btn.dataset.id}`, { method: 'DELETE' });
+        await loadVideos();
+      } catch (err) { alert(err.message); }
+    });
+  });
+}
+
+init();
+</script>
+</body>
+</html>

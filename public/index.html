@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Aperture — видеохостинг</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <a href="/index.html" class="logo">
+    <span id="logo-icon"></span>
+    <span class="logo-text">Aperture</span>
+  </a>
+  <form id="search-form" class="search-form">
+    <input type="text" placeholder="Поиск видео..." />
+    <button type="submit" aria-label="Искать">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    </button>
+  </form>
+  <div class="topbar-actions" id="topbar-auth"></div>
+</header>
+
+<main class="page-wrap">
+  <div id="video-grid" class="video-grid"></div>
+</main>
+
+<script src="/js/common.js"></script>
+<script>
+async function loadVideos() {
+  const grid = document.getElementById('video-grid');
+  const params = new URLSearchParams(location.search);
+  const q = params.get('q');
+  const url = q ? `/api/videos?q=${encodeURIComponent(q)}` : '/api/videos';
+
+  try {
+    const { videos } = await api(url);
+
+    if (videos.length === 0) {
+      grid.outerHTML = `
+        <div class="empty-state">
+          ${apertureSVG(56)}
+          <p>${q ? `Ничего не найдено по запросу «${escapeHTML(q)}»` : 'Пока нет ни одного видео. Будьте первым, кто загрузит его!'}</p>
+        </div>`;
+      return;
+    }
+
+    grid.innerHTML = videos.map(renderVideoCard).join('');
+  } catch (err) {
+    grid.innerHTML = `<div class="empty-state"><p>Не удалось загрузить видео: ${escapeHTML(err.message)}</p></div>`;
+  }
+}
+
+function renderVideoCard(v) {
+  const thumb = v.thumbnail
+    ? `<img src="/uploads/thumbnails/${v.thumbnail}" alt="" loading="lazy" />`
+    : `<div class="thumb-placeholder">${apertureSVG(40)}</div>`;
+
+  return `
+    <a class="video-card" href="/watch.html?id=${v.id}">
+      <div class="thumb-wrap">
+        ${thumb}
+        <div class="play-overlay">${playOverlaySVG()}</div>
+      </div>
+      <div class="video-meta-row">
+        <div class="ch-avatar">${initials(v.username)}</div>
+        <div>
+          <h3 class="video-title">${escapeHTML(v.title)}</h3>
+          <div class="video-sub">${escapeHTML(v.username)}</div>
+          <div class="video-sub mono">${formatViews(v.views)} просмотров<span class="dot">·</span>${timeAgo(v.created_at)}</div>
+        </div>
+      </div>
+    </a>
+  `;
+}
+
+loadVideos();
+</script>
+</body>
+</html>

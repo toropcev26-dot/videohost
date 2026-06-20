@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Админ-панель — Пользователи</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css" />
+<link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="admin-sidebar">
+    <a href="/index.html" class="logo"><span id="logo-icon"></span> Aperture</a>
+    <nav id="admin-nav"></nav>
+    <a href="/index.html" class="admin-nav-item" style="margin-top:4px;">← На сайт</a>
+    <div class="admin-sidebar-footer">Вы вошли как<br/><span id="admin-username">...</span></div>
+  </aside>
+
+  <main class="admin-main">
+    <h1>Пользователи</h1>
+    <p class="page-sub">Управляйте ролями и аккаунтами пользователей</p>
+
+    <div class="search-bar">
+      <input type="text" id="filter-input" placeholder="Фильтр по имени или email..." />
+    </div>
+
+    <table class="admin-table">
+      <thead><tr><th>Пользователь</th><th>Email</th><th>Видео</th><th>Роль</th><th>Регистрация</th><th>Действия</th></tr></thead>
+      <tbody id="users-body"><tr class="empty-row"><td colspan="6">Загрузка...</td></tr></tbody>
+    </table>
+  </main>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/admin/admin-common.js"></script>
+<script>
+let allUsers = [];
+let myId = null;
+
+async function init() {
+  document.getElementById('logo-icon').innerHTML = apertureSVG(24);
+  document.getElementById('admin-nav').innerHTML = adminNav('users');
+  const user = await adminGuard();
+  if (!user) return;
+  myId = user.id;
+  await loadUsers();
+
+  document.getElementById('filter-input').addEventListener('input', (e) => {
+    renderRows(filterUsers(e.target.value));
+  });
+}
+
+function filterUsers(query) {
+  if (!query) return allUsers;
+  const q = query.toLowerCase();
+  return allUsers.filter(u => u.username.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+}
+
+async function loadUsers() {
+  try {
+    const { users } = await api('/api/admin/users');
+    allUsers = users;
+    renderRows(allUsers);
+  } catch (err) {
+    document.getElementById('users-body').innerHTML = `<tr class="empty-row"><td colspan="6">${escapeHTML(err.message)}</td></tr>`;
+  }
+}
+
+function renderRows(users) {
+  const body = document.getElementById('users-body');
+  if (users.length === 0) {
+    body.innerHTML = `<tr class="empty-row"><td colspan="6">Ничего не найдено.</td></tr>`;
+    return;
+  }
+  body.innerHTML = users.map(u => `
+    <tr data-id="${u.id}">
+      <td>
+        <div class="table-title-cell">
+          <div class="ch-avatar" style="width:32px;height:32px;font-size:13px;">${initials(u.username)}</div>
+          <span>${escapeHTML(u.username)}</span>
+        </div>
+      </td>
+      <td>${escapeHTML(u.email)}</td>
+      <td class="mono">${u.video_count}</td>
+      <td>${u.is_admin ? '<span class="badge badge-admin">Админ</span>' : '<span class="badge badge-hidden">Пользователь</span>'}</td>
+      <td class="mono">${new Date(u.created_at.replace(' ', 'T') + 'Z').toLocaleDateString('ru-RU')}</td>
+      <td class="row-actions">
+        ${u.id === myId
+          ? '<span style="color:var(--text-dim); font-size:13px;">это вы</span>'
+          : `
+            <button class="icon-btn admin-toggle-btn" data-id="${u.id}" data-admin="${u.is_admin ? 1 : 0}">${u.is_admin ? 'Снять админа' : 'Сделать админом'}</button>
+            <button class="icon-btn danger delete-user-btn" data-id="${u.id}">Удалить</button>
+          `}
+      </td>
+    </tr>
+  `).join('');
+
+  body.querySelectorAll('.admin-toggle-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const newValue = btn.dataset.admin === '1' ? 0 : 1;
+      try {
+        await api(`/api/admin/users/${btn.dataset.id}/admin`, { method: 'PATCH', body: JSON.stringify({ is_admin: newValue }) });
+        await loadUsers();
+      } catch (err) { alert(err.message); }
+    });
+  });
+
+  body.querySelectorAll('.delete-user-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      if (!confirm('Удалить пользователя и все его видео без возможности восстановления?')) return;
+      try {
+        await api(`/api/admin/users/${btn.dataset.id}`, { method: 'DELETE' });
+        await loadUsers();
+      } catch (err) { alert(err.message); }
+    });
+  });
+}
+
+init();
+</script>
+</body>
+</html>

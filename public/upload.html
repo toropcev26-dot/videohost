@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Загрузить видео — Aperture</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css" />
+<style>
+  .upload-wrap { max-width: 640px; margin: 40px auto; padding: 0 24px 80px; }
+  .upload-wrap h1 { font-family: var(--font-display); font-size: 26px; margin-bottom: 4px; }
+  .upload-wrap .sub { color: var(--text-dim); margin-bottom: 28px; }
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+    text-align: center;
+    color: var(--text-dim);
+    margin-bottom: 18px;
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+  }
+  .dropzone.has-file { border-color: var(--accent-dim); color: var(--text); }
+  .dropzone:hover { border-color: var(--accent-dim); }
+  .progress-bar { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; margin-top: 14px; display: none; }
+  .progress-bar .fill { height: 100%; background: var(--accent); width: 0%; transition: width .2s; }
+  .upload-success { text-align: center; padding: 60px 20px; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a href="/index.html" class="logo">
+    <span id="logo-icon"></span>
+    <span class="logo-text">Aperture</span>
+  </a>
+  <form id="search-form" class="search-form">
+    <input type="text" placeholder="Поиск видео..." />
+    <button type="submit" aria-label="Искать">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    </button>
+  </form>
+  <div class="topbar-actions" id="topbar-auth"></div>
+</header>
+
+<main class="upload-wrap" id="upload-wrap">
+  <h1>Загрузить видео</h1>
+  <p class="sub">Поделитесь видео со всеми пользователями Aperture</p>
+
+  <div class="form-error" id="upload-error"></div>
+
+  <form id="upload-form">
+    <div class="dropzone" id="video-dropzone">
+      <input type="file" id="video-input" name="video" accept="video/mp4,video/webm,video/ogg,video/quicktime" hidden required />
+      <div id="video-dropzone-text">Нажмите, чтобы выбрать видеофайл (MP4, WebM, OGG)<br/><span class="mono" style="font-size:12px;">максимум 1 ГБ</span></div>
+    </div>
+
+    <div class="dropzone" id="thumb-dropzone" style="padding:18px;">
+      <input type="file" id="thumb-input" name="thumbnail" accept="image/jpeg,image/png,image/webp" hidden />
+      <div id="thumb-dropzone-text">Нажмите, чтобы выбрать превью (необязательно)</div>
+    </div>
+
+    <div class="field">
+      <label>Название</label>
+      <input type="text" name="title" required maxlength="150" placeholder="Введите название видео" />
+    </div>
+    <div class="field">
+      <label>Описание</label>
+      <textarea name="description" maxlength="2000" placeholder="Расскажите о видео (необязательно)"></textarea>
+    </div>
+
+    <div class="progress-bar" id="progress-bar"><div class="fill" id="progress-fill"></div></div>
+
+    <button type="submit" class="btn btn-accent" id="submit-btn" style="width:100%; justify-content:center; margin-top:8px;">Опубликовать</button>
+  </form>
+</main>
+
+<script src="/js/common.js"></script>
+<script>
+async function guardAuth() {
+  const user = await loadCurrentUser();
+  if (!user) {
+    document.getElementById('upload-wrap').innerHTML = `
+      <div class="upload-success">
+        <p style="color:var(--text-dim); margin-bottom:18px;">Чтобы загружать видео, нужно войти в аккаунт.</p>
+        <button class="btn btn-accent" onclick="openAuthModal('login')">Войти</button>
+      </div>`;
+  }
+}
+guardAuth();
+
+const videoDropzone = document.getElementById('video-dropzone');
+const videoInput = document.getElementById('video-input');
+videoDropzone.addEventListener('click', () => videoInput.click());
+videoInput.addEventListener('change', () => {
+  if (videoInput.files[0]) {
+    document.getElementById('video-dropzone-text').textContent = `Выбрано: ${videoInput.files[0].name}`;
+    videoDropzone.classList.add('has-file');
+  }
+});
+
+const thumbDropzone = document.getElementById('thumb-dropzone');
+const thumbInput = document.getElementById('thumb-input');
+thumbDropzone.addEventListener('click', () => thumbInput.click());
+thumbInput.addEventListener('change', () => {
+  if (thumbInput.files[0]) {
+    document.getElementById('thumb-dropzone-text').textContent = `Выбрано: ${thumbInput.files[0].name}`;
+    thumbDropzone.classList.add('has-file');
+  }
+});
+
+document.getElementById('upload-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const errorEl = document.getElementById('upload-error');
+  errorEl.classList.remove('visible');
+
+  const formData = new FormData(e.target);
+  const submitBtn = document.getElementById('submit-btn');
+  const progressBar = document.getElementById('progress-bar');
+  const progressFill = document.getElementById('progress-fill');
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Загрузка...';
+  progressBar.style.display = 'block';
+
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/videos');
+  xhr.upload.addEventListener('progress', (ev) => {
+    if (ev.lengthComputable) {
+      progressFill.style.width = `${(ev.loaded / ev.total) * 100}%`;
+    }
+  });
+  xhr.onload = () => {
+    let data = {};
+    try { data = JSON.parse(xhr.responseText); } catch {}
+    if (xhr.status >= 200 && xhr.status < 300) {
+      location.href = `/watch.html?id=${data.videoId}`;
+    } else {
+      errorEl.textContent = data.error || 'Не удалось загрузить видео';
+      errorEl.classList.add('visible');
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Опубликовать';
+      progressBar.style.display = 'none';
+    }
+  };
+  xhr.onerror = () => {
+    errorEl.textContent = 'Ошибка сети при загрузке';
+    errorEl.classList.add('visible');
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Опубликовать';
+  };
+  xhr.send(formData);
+});
+</script>
+</body>
+</html>

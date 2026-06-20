@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Админ-панель — Обзор</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css" />
+<link rel="stylesheet" href="/admin/admin.css" />
+</head>
+<body>
+
+<div class="admin-shell">
+  <aside class="admin-sidebar">
+    <a href="/index.html" class="logo"><span id="logo-icon"></span> Aperture</a>
+    <nav id="admin-nav"></nav>
+    <a href="/index.html" class="admin-nav-item" style="margin-top:4px;">← На сайт</a>
+    <div class="admin-sidebar-footer">Вы вошли как<br/><span id="admin-username">...</span></div>
+  </aside>
+
+  <main class="admin-main">
+    <h1>Обзор</h1>
+    <p class="page-sub">Общая статистика по видеохостингу</p>
+
+    <div class="stat-grid" id="stat-grid">
+      <div class="stat-card"><div class="stat-value">—</div><div class="stat-label">Загрузка...</div></div>
+    </div>
+
+    <h1 style="font-size:18px; margin-top:20px;">Последние загруженные видео</h1>
+    <table class="admin-table" style="margin-top:16px;">
+      <thead><tr><th>Видео</th><th>Автор</th><th>Просмотры</th><th>Статус</th></tr></thead>
+      <tbody id="recent-videos-body"><tr class="empty-row"><td colspan="4">Загрузка...</td></tr></tbody>
+    </table>
+  </main>
+</div>
+
+<script src="/js/common.js"></script>
+<script src="/admin/admin-common.js"></script>
+<script>
+async function init() {
+  document.getElementById('logo-icon').innerHTML = apertureSVG(24);
+  document.getElementById('admin-nav').innerHTML = adminNav('dashboard');
+  const user = await adminGuard();
+  if (!user) return;
+
+  try {
+    const stats = await api('/api/admin/stats');
+    document.getElementById('stat-grid').innerHTML = `
+      <div class="stat-card"><div class="stat-value mono">${stats.videoCount}</div><div class="stat-label">Видео всего</div></div>
+      <div class="stat-card"><div class="stat-value mono">${stats.userCount}</div><div class="stat-label">Пользователей</div></div>
+      <div class="stat-card"><div class="stat-value mono">${formatViews(stats.totalViews)}</div><div class="stat-label">Просмотров всего</div></div>
+      <div class="stat-card"><div class="stat-value mono">${stats.commentCount}</div><div class="stat-label">Комментариев</div></div>
+    `;
+  } catch (err) {
+    document.getElementById('stat-grid').innerHTML = `<p style="color:var(--danger);">${escapeHTML(err.message)}</p>`;
+  }
+
+  try {
+    const { videos } = await api('/api/admin/videos');
+    const body = document.getElementById('recent-videos-body');
+    const recent = videos.slice(0, 8);
+    if (recent.length === 0) {
+      body.innerHTML = `<tr class="empty-row"><td colspan="4">Видео пока нет.</td></tr>`;
+      return;
+    }
+    body.innerHTML = recent.map(v => `
+      <tr>
+        <td>
+          <div class="table-title-cell">
+            ${v.thumbnail ? `<img class="table-thumb" src="/uploads/thumbnails/${v.thumbnail}" />` : `<div class="table-thumb"></div>`}
+            <span class="table-title-text">${escapeHTML(v.title)}</span>
+          </div>
+        </td>
+        <td>${escapeHTML(v.username)}</td>
+        <td class="mono">${formatViews(v.views)}</td>
+        <td><span class="badge ${v.status === 'published' ? 'badge-success' : 'badge-hidden'}">${v.status === 'published' ? 'Опубликовано' : 'Скрыто'}</span></td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    document.getElementById('recent-videos-body').innerHTML = `<tr class="empty-row"><td colspan="4">${escapeHTML(err.message)}</td></tr>`;
+  }
+}
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+node_modules/
+videohost.db
+videohost.db-journal
+videohost.db-wal
+videohost.db-shm
+uploads/videos/*
+uploads/thumbnails/*
+!uploads/videos/.gitkeep
+!uploads/thumbnails/.gitkeep
+.env
